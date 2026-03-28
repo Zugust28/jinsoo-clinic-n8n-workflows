@@ -1,0 +1,112 @@
+{
+  "name": "03-Appointment-Confirm",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "expression": "9"
+            }
+          ]
+        }
+      },
+      "id": "schedule-1",
+      "name": "Daily at 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sheetId": "1PJd4HTQmHKgHFI_DwimOrxGst6QRTr3lAjjkyvT7_Yk",
+        "range": "'Confirm_Follow Up'!A:Z",
+        "options": {},
+        "operation": "read",
+        "dataLocationOnSheet": {
+          "dataStartRow": 2
+        }
+      },
+      "id": "google-sheets-1",
+      "name": "Read Confirm_FollowUp Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check tomorrow's appointments\nconst today = new Date();\nconst tomorrow = new Date(today);\ntomorrow.setDate(tomorrow.getDate() + 1);\nconst tomorrowString = tomorrow.toISOString().split('T')[0];\n\nconst appointments = $input.all();\nconst tomorrowAppointments = [];\n\nfor (const appt of appointments) {\n  const json = appt.json;\n  const apptDate = json.appointment_date || json.date || json.appt_date;\n  const status = json.status || '';\n  \n  // Only check pending/unconfirmed appointments\n  if (apptDate === tomorrowString && status !== 'confirmed' && status !== 'cancelled') {\n    tomorrowAppointments.push({\n      json: {\n        uid: json.uid || json.userId || json.line_uid,\n        name: json.name || json.customer_name || 'ลูกค้า',\n        appointment_date: apptDate,\n        appointment_time: json.appointment_time || json.time || '10:00',\n        procedure: json.procedure || json.treatment || 'การรักษา',\n        phone: json.phone || json.tel || '',\n        row_id: json.row_id || json.id || ''\n      }\n    });\n  }\n}\n\nreturn tomorrowAppointments;"
+      },
+      "id": "code-1",
+      "name": "Filter Tomorrow Appts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Send LINE Flex Message with Confirm/Cancel/Reschedule buttons\nconst accessToken = 'dgRBIG8NqzhRJK9SksMlGYAjutA4IFj4zFbCU/ZqfMS/5etpnVVoCNcCZeT/tOOlUQHjahXAmct6SfNcQzUkPaixBu/z7iRpO3tdBwfZn9tstEJXZG05Zlr6Nz0atGVA/L+OsiBYO7JFSzFbDysA1QdB04t89/1O/w1cDnyilFU=';\n\nconst customer = $input.first().json;\n\nconst flexMessage = {\n  type: 'flex',\n  altText: `ยืนยันนัดหมาย ${customer.appointment_date}`,\n  contents: {\n    type: 'bubble',\n    hero: {\n      type: 'image',\n      url: 'https://scdn.line-apps.com/n/channel_devcenter/img/fx/01_1_cafe.png',\n      size: 'full',\n      aspectRatio: '20:13',\n      aspectMode: 'cover'\n    },\n    body: {\n      type: 'box',\n      layout: 'vertical',\n      contents: [\n        {\n          type: 'text',\n          text: 'ยืนยันการนัดหมาย',\n          weight: 'bold',\n          size: 'xl',\n          align: 'center'\n        },\n        {\n          type: 'text',\n          text: `สวัสดีค่ะ ${customer.name}`,\n          margin: 'md',\n          size: 'md'\n        },\n        {\n          type: 'box',\n          layout: 'vertical',\n          margin: 'lg',\n          spacing: 'sm',\n          backgroundColor: '#f0f0f0',\n          paddingAll: 'lg',\n          cornerRadius: 'md',\n          contents: [\n            {\n              type: 'box',\n              layout: 'baseline',\n              spacing: 'sm',\n              contents: [\n                { type: 'text', text: 'วันที่:', color: '#666666', size: 'sm', flex: 2 },\n                { type: 'text', text: customer.appointment_date, wrap: true, color: '#333333', size: 'sm', flex: 5, weight: 'bold' }\n              ]\n            },\n            {\n              type: 'box',\n              layout: 'baseline',\n              spacing: 'sm',\n              contents: [\n                { type: 'text', text: 'เวลา:', color: '#666666', size: 'sm', flex: 2 },\n                { type: 'text', text: customer.appointment_time, wrap: true, color: '#333333', size: 'sm', flex: 5, weight: 'bold' }\n              ]\n            },\n            {\n              type: 'box',\n              layout: 'baseline',\n              spacing: 'sm',\n              contents: [\n                { type: 'text', text: 'การรักษา:', color: '#666666', size: 'sm', flex: 2 },\n                { type: 'text', text: customer.procedure, wrap: true, color: '#333333', size: 'sm', flex: 5 }\n              ]\n            }\n          ]\n        },\n        {\n          type: 'text',\n          text: 'กรุณายืนยันการนัดหมายของคุณค่ะ',\n          margin: 'lg',\n          size: 'sm',\n          color: '#666666',\n          align: 'center'\n        }\n      ]\n    },\n    footer: {\n      type: 'box',\n      layout: 'vertical',\n      spacing: 'sm',\n      contents: [\n        {\n          type: 'button',\n          style: 'primary',\n          height: 'sm',\n          color: '#00C853',\n          action: {\n            type: 'postback',\n            label: '✓ ยืนยัน',\n            data: `action=confirm&row_id=${customer.row_id}&uid=${customer.uid}`\n          }\n        },\n        {\n          type: 'button',\n          style: 'secondary',\n          height: 'sm',\n          action: {\n            type: 'postback',\n            label: '✕ ยกเลิก',\n            data: `action=cancel&row_id=${customer.row_id}&uid=${customer.uid}`\n          }\n        },\n        {\n          type: 'button',\n          style: 'link',\n          height: 'sm',\n          action: {\n            type: 'postback',\n            label: '📅 ขอเลื่อนนัด',\n            data: `action=reschedule&row_id=${customer.row_id}&uid=${customer.uid}`\n          }\n        },\n        { type: 'spacer', size: 'sm' }\n      ],\n      flex: 0\n    }\n  }\n};\n\nconst response = await $httpRequest({\n  method: 'POST',\n  url: 'https://api.line.me/v2/bot/message/push',\n  headers: {\n    'Content-Type': 'application/json',\n    'Authorization': `Bearer ${accessToken}`\n  },\n  body: {\n    to: customer.uid,\n    messages: [flexMessage]\n  }\n});\n\nreturn { json: { success: true, response, customer } };"
+      },
+      "id": "http-1",
+      "name": "Send LINE Flex with Buttons",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        850,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "connections": {
+    "Daily at 9:00": {
+      "main": [
+        [
+          {
+            "node": "Read Confirm_FollowUp Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Confirm_FollowUp Sheet": {
+      "main": [
+        [
+          {
+            "node": "Filter Tomorrow Appts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Tomorrow Appts": {
+      "main": [
+        [
+          {
+            "node": "Send LINE Flex with Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

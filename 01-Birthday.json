@@ -1,0 +1,112 @@
+{
+  "name": "01-Birthday",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "expression": "12"
+            }
+          ]
+        }
+      },
+      "id": "schedule-1",
+      "name": "Daily at 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sheetId": "1iOOX7Gh3Ui_t-G51SP0h3KKhP3p2PvJ2zMRP29g_OgI",
+        "range": "Master!A:Z",
+        "options": {},
+        "operation": "read",
+        "dataLocationOnSheet": {
+          "dataStartRow": 2
+        }
+      },
+      "id": "google-sheets-1",
+      "name": "Read Master Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check birthdays\nconst today = new Date();\nconst todayMonth = today.getMonth() + 1;\nconst todayDate = today.getDate();\nconst todayString = `${String(todayMonth).padStart(2, '0')}-${String(todayDate).padStart(2, '0')}`;\n\nconst customers = $input.all();\nconst birthdayCustomers = [];\n\nfor (const customer of customers) {\n  const json = customer.json;\n  const birthday = json.birthday || json.dob || json.date_of_birth;\n  \n  if (birthday) {\n    const bday = new Date(birthday);\n    const bdayMonth = bday.getMonth() + 1;\n    const bdayDate = bday.getDate();\n    const bdayString = `${String(bdayMonth).padStart(2, '0')}-${String(bdayDate).padStart(2, '0')}`;\n    \n    if (bdayString === todayString) {\n      birthdayCustomers.push({\n        json: {\n          uid: json.uid || json.userId || json.line_uid,\n          name: json.name || json.customer_name || 'ลูกค้า',\n          birthday: birthday\n        }\n      });\n    }\n  }\n}\n\nreturn birthdayCustomers;"
+      },
+      "id": "code-1",
+      "name": "Check Birthdays",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Send LINE birthday message\nconst accessToken = 'dgRBIG8NqzhRJK9SksMlGYAjutA4IFj4zFbCU/ZqfMS/5etpnVVoCNcCZeT/tOOlUQHjahXAmct6SfNcQzUkPaixBu/z7iRpO3tdBwfZn9tstEJXZG05Zlr6Nz0atGVA/L+OsiBYO7JFSzFbDysA1QdB04t89/1O/w1cDnyilFU=';\n\nconst customer = $input.first().json;\nconst message = {\n  type: 'text',\n  text: `สุขสันต์วันเกิดค่ะ ${customer.name} 🎂🎉\\n\\nJinsoo Clinic ขอให้คุณมีความสุขมากๆ สุขภาพแข็งแรง และสวยขึ้นทุกวันนะคะ 💕\\n\\nวันนี้เรามีโปรโมชั่นพิเศษสำหรับวันเกิดด้วยน้า สนใจสอบถามได้เลยค่ะ`\n};\n\nconst response = await $httpRequest({\n  method: 'POST',\n  url: 'https://api.line.me/v2/bot/message/push',\n  headers: {\n    'Content-Type': 'application/json',\n    'Authorization': `Bearer ${accessToken}`\n  },\n  body: {\n    to: customer.uid,\n    messages: [message]\n  }\n});\n\nreturn { json: { success: true, response } };"
+      },
+      "id": "http-1",
+      "name": "Send Birthday Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        850,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "connections": {
+    "Daily at 12:00": {
+      "main": [
+        [
+          {
+            "node": "Read Master Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Master Sheet": {
+      "main": [
+        [
+          {
+            "node": "Check Birthdays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Birthdays": {
+      "main": [
+        [
+          {
+            "node": "Send Birthday Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "name": "04-Botox-Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "expression": "11"
+            }
+          ]
+        }
+      },
+      "id": "schedule-1",
+      "name": "Daily at 11:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sheetId": "1PJd4HTQmHKgHFI_DwimOrxGst6QRTr3lAjjkyvT7_Yk",
+        "range": "FollowUp!A:Z",
+        "options": {},
+        "operation": "read",
+        "dataLocationOnSheet": {
+          "dataStartRow": 2
+        }
+      },
+      "id": "google-sheets-1",
+      "name": "Read FollowUp Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check 3 months from FU date for Botox reminders\nconst today = new Date();\n\nconst customers = $input.all();\nconst botoxReminders = [];\n\nfor (const customer of customers) {\n  const json = customer.json;\n  const fuDate = json.fu_date || json.follow_up_date || json.last_visit;\n  const procedure = (json.procedure || json.treatment || '').toLowerCase();\n  \n  // Check if procedure is Botox-related\n  if (fuDate && (procedure.includes('botox') || procedure.includes('โบท็อกซ์'))) {\n    const followUpDate = new Date(fuDate);\n    const threeMonthsLater = new Date(followUpDate);\n    threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);\n    \n    // Check if today is exactly 3 months after FU date\n    const todayString = today.toISOString().split('T')[0];\n    const reminderString = threeMonthsLater.toISOString().split('T')[0];\n    \n    if (todayString === reminderString) {\n      botoxReminders.push({\n        json: {\n          uid: json.uid || json.userId || json.line_uid,\n          name: json.name || json.customer_name || 'ลูกค้า',\n          procedure: json.procedure || json.treatment || 'Botox',\n          fu_date: fuDate,\n          reminder_date: reminderString\n        }\n      });\n    }\n  }\n}\n\nreturn botoxReminders;"
+      },
+      "id": "code-1",
+      "name": "Check 3 Month Botox",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Send LINE Botox reminder message\nconst accessToken = 'dgRBIG8NqzhRJK9SksMlGYAjutA4IFj4zFbCU/ZqfMS/5etpnVVoCNcCZeT/tOOlUQHjahXAmct6SfNcQzUkPaixBu/z7iRpO3tdBwfZn9tstEJXZG05Zlr6Nz0atGVA/L+OsiBYO7JFSzFbDysA1QdB04t89/1O/w1cDnyilFU=';\n\nconst customer = $input.first().json;\n\nconst message = {\n  type: 'text',\n  text: `สวัสดีค่ะ ${customer.name} 💕\\n\\nครบ 3 เดือนแล้วน้า ตั้งแต่ที่คุณมาทำ ${customer.procedure} กับเรา\\n\\nโบท็อกซ์เริ่มจะหมดฤทธิ์แล้ว ถ้าอยากให้หน้าเรียวสวยต่อเนื่อง แนะนำให้นัดซ้ำได้เลยค่ะ\\n\\nตอนนี้มีโปรโมชั่นพิเศษสำหรับลูกค้าเก่าด้วยน้า 🎉\\nสนใจนัดหมายตอบกลับมาได้เลยค่ะ หรือโทร 02-xxx-xxxx`\n};\n\nconst response = await $httpRequest({\n  method: 'POST',\n  url: 'https://api.line.me/v2/bot/message/push',\n  headers: {\n    'Content-Type': 'application/json',\n    'Authorization': `Bearer ${accessToken}`\n  },\n  body: {\n    to: customer.uid,\n    messages: [message]\n  }\n});\n\nreturn { json: { success: true, response } };"
+      },
+      "id": "http-1",
+      "name": "Send Botox Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        850,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "connections": {
+    "Daily at 11:00": {
+      "main": [
+        [
+          {
+            "node": "Read FollowUp Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read FollowUp Sheet": {
+      "main": [
+        [
+          {
+            "node": "Check 3 Month Botox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check 3 Month Botox": {
+      "main": [
+        [
+          {
+            "node": "Send Botox Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
